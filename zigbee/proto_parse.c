@@ -102,6 +102,7 @@ void *msg_handle_thread(void *param)
 {
     uint32_t data_len = 0;
     uint8_t data[8192] = {0};
+    uint8_t pending_frame[UART_BUF_LEN];
     uart_proto_head_t header;
     uint32_t head_offset = sizeof(uart_proto_head_t);
     uint32_t tail_offset = sizeof(uart_proto_tail_t);
@@ -110,6 +111,12 @@ void *msg_handle_thread(void *param)
     while (1) {
         do_wls_sem_wait();
 
+        /* 等待 0x40 时让出的帧（例如 0x31）。优先解析它，recv_buff 留给其它 sem。 */
+        unsigned int parse_len = puart->recv_len;
+        uint8_t *parse_buf = puart->recv_buff;
+        if (uart_pending_pop(puart, pending_frame, sizeof(pending_frame), &parse_len))
+            parse_buf = pending_frame;
+
         /* do not handle when debug mode */
 //        if (get_mpu_config_mcu_flag()) {
 //            continue;
@@ -117,14 +124,14 @@ void *msg_handle_thread(void *param)
 
         // uint8_t_data_printf(puart->recv_buff, printf_len);
 #ifdef SNESOR_DBG_PRINTF_ENABLE
-        printf("-----rec buf(len:%d):\r\n", puart->recv_len);
-        int printf_len = puart->recv_len;
+        printf("-----rec buf(len:%d):\r\n", parse_len);
+        int printf_len = (int)parse_len;
 //        if (printf_len > puart->recv_len) {
 //            printf_len = puart->recv_len;
 //        }
 
         for (uint32_t i = 0; i < printf_len; i++) {
-            printf("%02x ", puart->recv_buff[i]);
+            printf("%02x ", parse_buf[i]);
             if ((i + 1) % 32 == 0) {
                 printf("\r\n");
             }
@@ -134,7 +141,7 @@ void *msg_handle_thread(void *param)
         int i=0;
         while((printf_len-i)>4)
         {
-            uart_proto_head_t *pheader = (uart_proto_head_t *)&puart->recv_buff[i];
+            uart_proto_head_t *pheader = (uart_proto_head_t *)&parse_buf[i];
             if (pheader->head != CMD_SOURCE_MCU) {
                 i++;
             }
@@ -145,10 +152,10 @@ void *msg_handle_thread(void *param)
                     i++;
                     continue;
                 }
-                if (!uart_msg_check(&puart->recv_buff[i], pheader->len)) {
-                    memcpy(&header, &puart->recv_buff[i], head_offset);
+                if (!uart_msg_check(&parse_buf[i], pheader->len)) {
+                    memcpy(&header, &parse_buf[i], head_offset);
                     data_len = pheader->len - head_offset - tail_offset;
-                    memcpy(&data, &puart->recv_buff[i] + head_offset, data_len);
+                    memcpy(&data, &parse_buf[i] + head_offset, data_len);
 
                     //如果让读取flash数据，则单独去处理，防止MCU问状态时，没有回复
                     if (UART_CMD_SPI_FLASH_INFO == header.cmd) {

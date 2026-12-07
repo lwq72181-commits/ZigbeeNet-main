@@ -171,10 +171,10 @@ static int get_system_time_task(uint8_t *pdata, uint32_t len)
     if(status)
     {
         usleep(500000);
-        mpu_set_param_info();
-        ret = mpu_set_sensor_info();
-        if(status)
+        ret = mpu_set_param_info();
+        if(DT_EOK == ret)
         {
+            ret = mpu_set_sensor_info();
             if(DT_EOK == ret)
             {
                 set("Device/zgbUpdate",0);

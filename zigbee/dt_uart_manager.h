@@ -58,6 +58,8 @@ FREQ_PUBLIC dt_uart_t * dt_uart_get(int type);
 FREQ_PUBLIC void dt_uart_module_init(void);
 FREQ_PUBLIC int uart_send_with_recv(int type, void *tx_buf, unsigned int tx_len, void *rx_buf, unsigned int *rx_len, int timeout);
 FREQ_PUBLIC int uart_send(int type, void *tx_buf, unsigned int tx_len);
+/* 取出等待 0x40 期间让出的非应答帧。没有则返回 0。 */
+FREQ_PUBLIC int uart_pending_pop(dt_uart_t *t, unsigned char *dst, unsigned int dst_max, unsigned int *len);
 #ifdef __cplusplus
 }
 #endif
