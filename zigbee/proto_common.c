@@ -7,6 +7,8 @@
 //#include "wifi_pro.h"
 #include "dt_uart_mcu_board.h"
 #include "wrapper.h"
+static void param_time_commit_syspara_uptime(unsigned char *uptime, const void *stamp4);
+static void param_time_mark_threshold_changed(void);
 static wless_param_t wless_param;
 //extern ZIGBEEParam *g_ZIGBEEParam;
 extern int g_switch_flag;
@@ -594,7 +596,7 @@ int config_zgb_syspara()
     time_t seconds = time(NULL);
     int time = seconds;
     ZIGBEEParam * lparm = getSharedData();
-    memcpy(lparm->syspara.UpTimeBuf,&time,4);
+    param_time_commit_syspara_uptime(lparm->syspara.UpTimeBuf, &time);
     DT_LOG("set zgbtype:%d.\r\n",lparm->zgbtype);
     if(lparm->zgbtype==2)
     {
@@ -658,7 +660,7 @@ int read_wsl_syspara()
     time_t seconds = time(NULL);
     int time = seconds;
     ZIGBEEParam * lparm = getSharedData();
-    memcpy(lparm->syspara.UpTimeBuf,&time,4);
+    param_time_commit_syspara_uptime(lparm->syspara.UpTimeBuf, &time);
     int mid  = get("Device/zgbtype");
     lparm->zgbtype = mid;
     if(lparm->zgbtype==2)
@@ -1006,19 +1008,43 @@ static int trigger_threshold_sensor_sn(const uart_cmd_ret_sensor_info_t *sensor)
     return atoi(sn_text);
 }
 
+static int trigger_threshold_list_changed(const trigger_threshold_entry_t *items, int count)
+{
+    int i;
+
+    if (count != g_trigger_threshold_count)
+        return 1;
+    for (i = 0; i < count; i++) {
+        if (items[i].sensor_sn != g_trigger_threshold[i].sensor_sn)
+            return 1;
+        if (items[i].channel != g_trigger_threshold[i].channel)
+            return 1;
+        if (memcmp(&items[i].threshold, &g_trigger_threshold[i].threshold, sizeof(float)) != 0)
+            return 1;
+    }
+    return 0;
+}
+
 void trigger_threshold_replace(const trigger_threshold_entry_t *items, int count)
 {
+    int changed;
+
     if (count < 0)
         count = 0;
     if (count > MAX_SENSOR_CNT)
         count = MAX_SENSOR_CNT;
+    if (items == NULL)
+        count = 0;
 
     pthread_mutex_lock(&g_trigger_threshold_mutex);
+    changed = trigger_threshold_list_changed(items, count);
     memset(g_trigger_threshold, 0, sizeof(g_trigger_threshold));
-    if (items != NULL && count > 0)
+    if (count > 0)
         memcpy(g_trigger_threshold, items, (size_t)count * sizeof(g_trigger_threshold[0]));
     g_trigger_threshold_count = count;
     pthread_mutex_unlock(&g_trigger_threshold_mutex);
+    if (changed)
+        param_time_mark_threshold_changed();
     DT_WLS_LOG("server trigger threshold count:%d\r\n", count);
 }
 
@@ -1074,4 +1100,74 @@ void trigger_threshold_fill(float out[TRIGGER_THRESHOLD_SLOTS])
             applied++;
     }
     DT_WLS_LOG("0x20 trigger slots set:%d default:%g\r\n", applied, TRIGGER_THRESHOLD_DEFAULT_G);
+}
+
+static pthread_mutex_t g_param_time_mutex = PTHREAD_MUTEX_INITIALIZER;
+static int g_param_time_seq;
+static int g_param_time_threshold_changed;
+
+static void param_time_commit_syspara_uptime(unsigned char *uptime, const void *stamp4)
+{
+    pthread_mutex_lock(&g_param_time_mutex);
+    memcpy(uptime, stamp4, 4);
+    g_param_time_seq++;
+    pthread_mutex_unlock(&g_param_time_mutex);
+}
+
+static void param_time_mark_threshold_changed(void)
+{
+    pthread_mutex_lock(&g_param_time_mutex);
+    g_param_time_threshold_changed = 1;
+    pthread_mutex_unlock(&g_param_time_mutex);
+}
+
+int param_time_syspara_seq(void)
+{
+    int seq;
+
+    pthread_mutex_lock(&g_param_time_mutex);
+    seq = g_param_time_seq;
+    pthread_mutex_unlock(&g_param_time_mutex);
+    return seq;
+}
+
+/* UpTimeBuf is the first field of the param file. Write the same 4 bytes
+ * at offset 0 when that file already exists. Last 3 bytes are not written. */
+static void param_time_write_file(const void *stamp4)
+{
+    char param_path[128];
+    int fd;
+
+    snprintf(param_path, sizeof(param_path), "%s%s", WLESS_PARAM_PATH, WLESS_PARAM_FILE);
+    if (access(param_path, F_OK) != 0)
+        return;
+    fd = open(param_path, O_WRONLY);
+    if (fd < 0)
+        return;
+    if (lseek(fd, 0, SEEK_SET) == 0) {
+        if (4 != write(fd, stamp4, 4))
+            DT_ERR("param time write failed.\r\n");
+    }
+    close(fd);
+}
+
+void param_time_on_thresholds(int seq_at_start)
+{
+    int stamp = 0;
+    int wrote = 0;
+
+    pthread_mutex_lock(&g_param_time_mutex);
+    if (g_param_time_threshold_changed && g_param_time_seq == seq_at_start) {
+        ZIGBEEParam *lparm = getSharedData();
+        if (lparm != NULL) {
+            time_t seconds = time(NULL);
+            stamp = (int)seconds;
+            memcpy(lparm->syspara.UpTimeBuf, &stamp, 4);
+            wrote = 1;
+        }
+    }
+    g_param_time_threshold_changed = 0;
+    pthread_mutex_unlock(&g_param_time_mutex);
+    if (wrote)
+        param_time_write_file(&stamp);
 }

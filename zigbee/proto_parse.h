@@ -101,7 +101,7 @@ typedef struct {
 
 /* cmd: 0x20 */
 #define TRIGGER_THRESHOLD_SLOTS     30
-#define TRIGGER_THRESHOLD_DEFAULT_G 5.0f
+#define TRIGGER_THRESHOLD_DEFAULT_G 0.0152f
 #define TASK_GET_SYSTEM_TIME        0x01
 #define TASK_GET_560G_PARAMETER     0x02
 #define TASK_GET_UPGRADE_VERSION    0x03
@@ -114,6 +114,8 @@ typedef struct {
     unsigned char           TaskType;
     unsigned char           RunState;
     unsigned char           SystemTime[7];
+    /* First 4 bytes are UpTimeBuf. Last 3 are not assigned. */
+    unsigned char           ParamTime[7];
     /* unit g. index 0 is channel 1. omitted server values stay at 5. */
     float                   TriggerThreshold[TRIGGER_THRESHOLD_SLOTS];
     uart_proto_tail_t       tailer;

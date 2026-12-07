@@ -63,7 +63,7 @@ int storeWaveData(char *pwave_buf,unsigned char DataType,char *sn,int wavfilesiz
 //    }
 //    printf("\n");
     SensorLogManager * l_logManager  = AppService::logManager();
-    if(NORMAL_SYNC_MEA == DataType || NORMAL_ASYNC_MEA == DataType)
+    if(NORMAL_SYNC_MEA == DataType || NORMAL_ASYNC_MEA == DataType || IND_ALARM_MEA == DataType)
     {
         type = 0;
         wavhead = (spi_storage_measdef_index_t*)pwave_buf;

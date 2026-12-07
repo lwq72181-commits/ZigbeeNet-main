@@ -145,6 +145,8 @@ typedef struct {
 
 void trigger_threshold_replace(const trigger_threshold_entry_t *items, int count);
 void trigger_threshold_fill(float out[TRIGGER_THRESHOLD_SLOTS]);
+int param_time_syspara_seq(void);
+void param_time_on_thresholds(int seq_at_start);
 #ifdef __cplusplus
 }
 #endif

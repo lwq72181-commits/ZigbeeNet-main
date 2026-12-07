@@ -9,6 +9,7 @@
 #include <time.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stddef.h>
 #include <time.h>
 #include "dt_uart.h"
 //#include "dt_param.h"
@@ -148,7 +149,12 @@ static int get_system_time_task(uint8_t *pdata, uint32_t len)
 {
     int ret = 0;
     uart_cmd_0x20_get_system_time_ret_t reply;
-    memset(&reply, 0, sizeof(reply));
+    const size_t param_at = offsetof(uart_cmd_0x20_get_system_time_ret_t, ParamTime);
+    ZIGBEEParam *lparm;
+
+    /* ParamTime[4..6] stay unassigned. Do not write 0 there. */
+    memset(&reply, 0, param_at);
+    memset((unsigned char *)&reply + param_at + 7, 0, sizeof(reply) - (param_at + 7));
 
     reply.header.head = CMD_SOURCE_MPU;
     reply.header.cmd = UART_CMD_INTERNAL_TASK;
@@ -159,6 +165,9 @@ static int get_system_time_task(uint8_t *pdata, uint32_t len)
     time_t seconds = time(NULL);
     int now = seconds;
     memcpy(reply.SystemTime,&now,4);
+    lparm = getSharedData();
+    if (lparm != NULL)
+        memcpy(reply.ParamTime, lparm->syspara.UpTimeBuf, 4);
     {
         float trigger_g[TRIGGER_THRESHOLD_SLOTS];
         trigger_threshold_fill(trigger_g);

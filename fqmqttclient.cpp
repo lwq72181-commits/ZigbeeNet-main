@@ -1049,6 +1049,7 @@ void QmqttClient::on_messageReceived(const QByteArray &message, const QMqttTopic
             {
                 m_pos = 4;
                 QJsonObject json = doc.object();
+                int param_seq = param_time_syspara_seq();
                 store_collect_para_thresholds(json);
                 QJsonArray Vibarr = json["VibChannelList"].toArray();//VibChannelList
                 QJsonArray Techarr = json["TechChannelPara"].toArray();
@@ -1239,6 +1240,7 @@ void QmqttClient::on_messageReceived(const QByteArray &message, const QMqttTopic
                     //reconnect(m_sysparam.UploadPeriod);
                 }
 
+                param_time_on_thresholds(param_seq);
                 stopTimeOutTimer();
                 //close();
                 //reconnect();
