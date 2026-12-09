@@ -1313,160 +1313,142 @@ int Buletooth::packReplayBuff(char *replay_buf,char flag)
    return 10;
 }
 
+static bool parseIpv4ToBytes(const QString &ipStr, unsigned char out[4])
+{
+    QString simplified = ipStr.simplified();
+    QStringList tokens = simplified.split(' ', Qt::SkipEmptyParts);
+    if (tokens.isEmpty())
+        return false;
+
+    QStringList parts = tokens.first().split(".", Qt::KeepEmptyParts);
+    if (parts.size() != 4)
+        return false;
+
+    unsigned char tmp[4] = {0};
+    for (int i = 0; i < 4; ++i)
+    {
+        bool ok = false;
+        int val = parts[i].toInt(&ok);
+        if (!ok || val < 0 || val > 255)
+            return false;
+        tmp[i] = static_cast<unsigned char>(val);
+    }
+    memcpy(out, tmp, 4);
+    return true;
+}
+
 int Buletooth::replyLocalNetInfo(unsigned char *replay_buf, int select)
 {
-//    AppConfig::set("Network/ip", ip);
-//    AppConfig::set("Network/netmask", mask);
-//    AppConfig::set("Network/gateway", gate);
+    memset(&replay_buf[10], 0, 17);
+
     ResolvConf conf;
     conf.load(ResolvConf::getFilePath());
     ResolvConf::StringArray servers = conf.getDns();
-    if (servers.size() > 0)
-    {
-        QString dns;
-        if(select==0)
-            dns = QString::fromStdString(servers[0]);
-        else
-            AppConfig::get("Network/dns", dns);
-        qDebug("dns:%s",qPrintable(dns));
-        QStringList partsdns = dns.split(' ');
-        // 确保分割后至少有两个部分（IP地址和注释）
-        if (partsdns.size() < 1) {
-            qDebug() << "Invalid DNS input format.";
-        }
-        else
-        {
-            QString ipAddress = partsdns.first();
-            QStringList parts = ipAddress.split(".", Qt::SkipEmptyParts);
-            if (parts.size() == 4) {
-                for(int i = 0; i < 4; ++i) {
-                    bool ok;
-                    replay_buf[22+i] = parts[i].toInt(&ok);
-                    if (!ok) {
-                        qDebug() << "Invalid DNS part";
-                        break;
-                    }
-                }
-            }
-        }
-    }
-    else
-        qDebug() << "Invalid DNS part";
+    QString sysDns = servers.empty() ? QString() : QString::fromStdString(servers[0]);
+
     if(select==0)
     {
+        int pos = m_networkConf.findConfig("eth1");
+        qDebug("find eth1 pos:%d",pos);
+        int ethDhcp = 0;
+        if (pos >= 0 && pos < static_cast<int>(m_networkConf.m_configs.size()))
+        {
+            ethDhcp = m_networkConf.m_configs[pos].dhcp ? 1 : 0;
+            replay_buf[26] = static_cast<unsigned char>(ethDhcp);
+        }
+
         net::NetConfig config;
         if (!net::getNetConfig("eth1", config))
         {
             qDebug("getNetConfig eth1 error!!!");
-            int pos = m_networkConf.findConfig("eth1");
-            qDebug("find eth1 pos:%d",pos);
-            NetworkConfig& configlocal = m_networkConf.m_configs[pos];
-            replay_buf[26] = configlocal.dhcp;
         }
         else
         {
-
-            int pos = m_networkConf.findConfig("eth1");
-            qDebug("find eth1 pos:%d",pos);
-            NetworkConfig& configlocal = m_networkConf.m_configs[pos];
-            replay_buf[26] = configlocal.dhcp;
-            qDebug("get ip:%s,gateway:%s,mask:%s,dhcp:%d\n",config.ip.c_str(),config.gateway.c_str(),config.mask.c_str(),configlocal.dhcp);
-            QString qIp = QString::fromStdString(config.ip);
-            QStringList partsip = qIp.split(".", Qt::KeepEmptyParts);
-            if (partsip.size() == 4) {
-                for(int i = 0; i < 4; ++i) {
-                    bool ok;
-                    replay_buf[10+i] = partsip[i].toInt(&ok);
-                    if (!ok) {
-                        qDebug() << "Invalid IP address part";
-                        break;
-                    }
-                }
-            }
-            else
+            qDebug("get ip:%s,gateway:%s,mask:%s,dhcp:%d\n",config.ip.c_str(),config.gateway.c_str(),config.mask.c_str(),ethDhcp);
+            if (!parseIpv4ToBytes(QString::fromStdString(config.ip), &replay_buf[10]))
                 qDebug() << "Invalid IP address part";
-            QString qgateway = QString::fromStdString(config.gateway);
-            QStringList partsGate = qgateway.split(".", Qt::KeepEmptyParts);
-            if (partsGate.size() == 4) {
-                for(int i = 0; i < 4; ++i) {
-                    bool ok;
-                    replay_buf[18+i] = partsGate[i].toInt(&ok);
-                    if (!ok) {
-                        qDebug() << "Invalid netmask part";
-                        break;
-                    }
-                }
-            }
-            else
+            if (!parseIpv4ToBytes(QString::fromStdString(config.mask), &replay_buf[14]))
                 qDebug() << "Invalid netmask part";
-
-            QString qNetMask = QString::fromStdString(config.mask);
-            QStringList partsmask = qNetMask.split(".", Qt::KeepEmptyParts);
-            if (partsmask.size() == 4) {
-                for(int i = 0; i < 4; ++i) {
-                    bool ok;
-                    replay_buf[14+i] = partsmask[i].toInt(&ok);
-                    if (!ok) {
-                        qDebug() << "Invalid IP address part";
-                        break;
-                    }
-                }
-            }
-            else
-                qDebug() << "Invalid IP address part";
+            if (!parseIpv4ToBytes(QString::fromStdString(config.gateway), &replay_buf[18]))
+                qDebug() << "Invalid gateway part";
         }
+
+        if (!sysDns.isEmpty())
+        {
+            qDebug("dns:%s",qPrintable(sysDns));
+            if (!parseIpv4ToBytes(sysDns, &replay_buf[22]))
+                qDebug() << "Invalid DNS part";
+        }
+        else
+            qDebug() << "Invalid DNS part";
     }
     else
     {
-        int dhcp;
+        int dhcp = 0;
         AppConfig::get("Network/dhcp", dhcp);
-        replay_buf[26] = dhcp;
-        QString qIp;
-        AppConfig::get("Network/ip", qIp);
-        QStringList partsip = qIp.split(".", Qt::KeepEmptyParts);
-        if (partsip.size() == 4) {
-            for(int i = 0; i < 4; ++i) {
-                bool ok;
-                replay_buf[10+i] = partsip[i].toInt(&ok);
-                if (!ok) {
-                    qDebug() << "Invalid IP address part";
-                    break;
-                }
-            }
-        }
-        else
-            qDebug() << "Invalid IP address part";
-        QString qgateway;
-        AppConfig::get("Network/gateway", qgateway);
-        QStringList partsGate = qgateway.split(".", Qt::KeepEmptyParts);
-        if (partsGate.size() == 4) {
-            for(int i = 0; i < 4; ++i) {
-                bool ok;
-                replay_buf[18+i] = partsGate[i].toInt(&ok);
-                if (!ok) {
-                    qDebug() << "Invalid netmask part";
-                    break;
-                }
-            }
-        }
-        else
-            qDebug() << "Invalid netmask part";
+        replay_buf[26] = static_cast<unsigned char>(dhcp);
 
+        QString qIp;
         QString qNetMask;
-        AppConfig::get("Network/netmask", qNetMask);
-        QStringList partsmask = qNetMask.split(".", Qt::KeepEmptyParts);
-        if (partsmask.size() == 4) {
-            for(int i = 0; i < 4; ++i) {
-                bool ok;
-                replay_buf[14+i] = partsmask[i].toInt(&ok);
-                if (!ok) {
-                    qDebug() << "Invalid IP address part";
-                    break;
-                }
+        QString qGateway;
+        QString dns;
+
+        net::NetConfig config;
+        bool gotLive = net::getNetConfig("wlan0", config)
+                && !config.ip.empty()
+                && config.ip != "0.0.0.0";
+        if (gotLive)
+        {
+            qIp = QString::fromStdString(config.ip);
+            qNetMask = QString::fromStdString(config.mask);
+            qGateway = QString::fromStdString(config.gateway);
+            qDebug("get wlan0 ip:%s,gateway:%s,mask:%s,dhcp:%d\n",
+                   config.ip.c_str(), config.gateway.c_str(), config.mask.c_str(), dhcp);
+            if (dhcp == 0)
+            {
+                if (qNetMask.trimmed().isEmpty() || qNetMask.trimmed() == "0.0.0.0")
+                    AppConfig::get("Network/netmask", qNetMask);
+                if (qGateway.trimmed().isEmpty() || qGateway.trimmed() == "0.0.0.0")
+                    AppConfig::get("Network/gateway", qGateway);
             }
         }
+        else if (dhcp == 0)
+        {
+            qDebug("getNetConfig wlan0 error, fallback to AppConfig static settings");
+            AppConfig::get("Network/ip", qIp);
+            AppConfig::get("Network/netmask", qNetMask);
+            AppConfig::get("Network/gateway", qGateway);
+        }
         else
+        {
+            qDebug("getNetConfig wlan0 error (dhcp mode)");
+        }
+
+        if (dhcp != 0)
+        {
+            dns = sysDns;
+        }
+        else
+        {
+            AppConfig::get("Network/dns", dns);
+            if (dns.trimmed().isEmpty())
+                dns = sysDns;
+        }
+
+        if (!parseIpv4ToBytes(qIp, &replay_buf[10]))
             qDebug() << "Invalid IP address part";
+        if (!parseIpv4ToBytes(qNetMask, &replay_buf[14]))
+            qDebug() << "Invalid netmask part";
+        if (!parseIpv4ToBytes(qGateway, &replay_buf[18]))
+            qDebug() << "Invalid gateway part";
+        if (!dns.isEmpty())
+        {
+            qDebug("dns:%s",qPrintable(dns));
+            if (!parseIpv4ToBytes(dns, &replay_buf[22]))
+                qDebug() << "Invalid DNS part";
+        }
+        else
+            qDebug() << "Invalid DNS part";
     }
 
     replay_buf[0] = 0xff;
