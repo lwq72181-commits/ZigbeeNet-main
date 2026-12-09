@@ -1337,6 +1337,25 @@ static bool parseIpv4ToBytes(const QString &ipStr, unsigned char out[4])
     return true;
 }
 
+static bool getFirstLiveNetConfig(const char *const *ifnames, int count,
+                                  net::NetConfig &config, const char **matchedIf)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        net::NetConfig tmp;
+        if (net::getNetConfig(ifnames[i], tmp)
+                && !tmp.ip.empty()
+                && tmp.ip != "0.0.0.0")
+        {
+            config = tmp;
+            if (matchedIf)
+                *matchedIf = ifnames[i];
+            return true;
+        }
+    }
+    return false;
+}
+
 int Buletooth::replyLocalNetInfo(unsigned char *replay_buf, int select)
 {
     memset(&replay_buf[10], 0, 17);
@@ -1346,7 +1365,16 @@ int Buletooth::replyLocalNetInfo(unsigned char *replay_buf, int select)
     ResolvConf::StringArray servers = conf.getDns();
     QString sysDns = servers.empty() ? QString() : QString::fromStdString(servers[0]);
 
-    if(select==0)
+    int effectiveMode = select;
+    if (select == 0)
+    {
+        int netMode = 0;
+        AppConfig::get("Network/NET", netMode);
+        if (netMode == 2 || netMode == 3)
+            effectiveMode = netMode;
+    }
+
+    if(effectiveMode==0)
     {
         int pos = m_networkConf.findConfig("eth1");
         qDebug("find eth1 pos:%d",pos);
@@ -1371,6 +1399,41 @@ int Buletooth::replyLocalNetInfo(unsigned char *replay_buf, int select)
                 qDebug() << "Invalid netmask part";
             if (!parseIpv4ToBytes(QString::fromStdString(config.gateway), &replay_buf[18]))
                 qDebug() << "Invalid gateway part";
+        }
+
+        if (!sysDns.isEmpty())
+        {
+            qDebug("dns:%s",qPrintable(sysDns));
+            if (!parseIpv4ToBytes(sysDns, &replay_buf[22]))
+                qDebug() << "Invalid DNS part";
+        }
+        else
+            qDebug() << "Invalid DNS part";
+    }
+    else if (effectiveMode == 2 || effectiveMode == 3)
+    {
+        replay_buf[26] = 1;
+
+        static const char *const k4gIfaces[] = {"usb0", "rmnet_mhi0.1", "pcie0"};
+        static const char *const k5gIfaces[] = {"pcie0", "rmnet_mhi0.1", "usb0"};
+        const char *const *ifaces = (effectiveMode == 3) ? k5gIfaces : k4gIfaces;
+
+        net::NetConfig config;
+        const char *matchedIf = nullptr;
+        if (getFirstLiveNetConfig(ifaces, 3, config, &matchedIf))
+        {
+            qDebug("get %s ip:%s,gateway:%s,mask:%s,dhcp:1\n",
+                   matchedIf, config.ip.c_str(), config.gateway.c_str(), config.mask.c_str());
+            if (!parseIpv4ToBytes(QString::fromStdString(config.ip), &replay_buf[10]))
+                qDebug() << "Invalid IP address part";
+            if (!parseIpv4ToBytes(QString::fromStdString(config.mask), &replay_buf[14]))
+                qDebug() << "Invalid netmask part";
+            if (!parseIpv4ToBytes(QString::fromStdString(config.gateway), &replay_buf[18]))
+                qDebug() << "Invalid gateway part";
+        }
+        else
+        {
+            qDebug("getNetConfig cellular(mode=%d) error!!!", effectiveMode);
         }
 
         if (!sysDns.isEmpty())
@@ -1456,10 +1519,7 @@ int Buletooth::replyLocalNetInfo(unsigned char *replay_buf, int select)
     replay_buf[2] = 0x00;
     replay_buf[3] = 0x11;
     replay_buf[4] = 0x00;
-    if(select==0)
-    replay_buf[5] = 0x00;
-    else
-    replay_buf[5] = 0x01;
+    replay_buf[5] = static_cast<unsigned char>(select);
     replay_buf[6] = 0x00;
     replay_buf[7] = 0x00;
     replay_buf[8] = 0x00;
