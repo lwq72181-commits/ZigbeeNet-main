@@ -439,15 +439,18 @@ int storeIndexData(uart_0x34_indicator_data_t* buf, char *lsn, int count, int po
     }
     pthread_mutex_unlock(&g_store_mutex);
 #endif
-    l_threadVector->writeElement("ZHighSquare", pos, highe);
-    l_threadVector->writeElement("ZHighSpeed", pos, zspeed);
-    l_threadVector->writeElement("ZLowSquare", pos, lowe);
-    l_threadVector->writeElement("ZLowSpeed", pos, zspeed);
-    l_threadVector->writeElement("XLowSquare", pos, xLow);
-    l_threadVector->writeElement("XLowSpeed", pos, xSpeed);
-    l_threadVector->writeElement("YLowSquare", pos, yLow);
-    l_threadVector->writeElement("YLowSpeed", pos, ySpeed);
-    l_threadVector->writeElement("Temperature", pos, temp);
-    l_threadVector->writeElement("Vlotage", pos, sensorinfo);
+    QVector<std::pair<QString, float>> metrics;
+    metrics.reserve(10);
+    metrics.append(std::make_pair(QString("ZHighSquare"), highe));
+    metrics.append(std::make_pair(QString("ZHighSpeed"), zspeed));
+    metrics.append(std::make_pair(QString("ZLowSquare"), lowe));
+    metrics.append(std::make_pair(QString("ZLowSpeed"), zspeed));
+    metrics.append(std::make_pair(QString("XLowSquare"), xLow));
+    metrics.append(std::make_pair(QString("XLowSpeed"), xSpeed));
+    metrics.append(std::make_pair(QString("YLowSquare"), yLow));
+    metrics.append(std::make_pair(QString("YLowSpeed"), ySpeed));
+    metrics.append(std::make_pair(QString("Temperature"), temp));
+    metrics.append(std::make_pair(QString("Vlotage"), sensorinfo));
+    l_threadVector->updateChannelMetrics(pos, metrics);
     return 0;
 }

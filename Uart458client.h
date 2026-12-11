@@ -25,6 +25,7 @@ public:
     unsigned short CRC16_MODBUS(unsigned char *buf, int len);
     bool loadDataPairs(const QString& filePath, QVector<DataPair>& dataPairs);
 private:
+    qint64 getOfflineTimeoutMs() const;
     int m_fd;
     int m_sn;
     struct termios uartsave;

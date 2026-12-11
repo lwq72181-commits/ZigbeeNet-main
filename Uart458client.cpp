@@ -17,6 +17,14 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include "AppConfig.h"
+#include "zigbee/proto_parse.h"
+
+namespace {
+const int RS485_OFFLINE_PERIOD_MULTIPLIER = 3;
+const int RS485_OFFLINE_DEFAULT_PERIOD_S = 600;
+const int RS485_OFFLINE_MIN_TIMEOUT_S = 60;
+const float RS485_OFFLINE_VALUE = 0.0f;
+}
 
 Uart458Client::Uart458Client()
 {
@@ -339,6 +347,31 @@ unsigned short Uart458Client::CRC16_MODBUS(unsigned char *buf, int len)
   return crc;
 }
 
+qint64 Uart458Client::getOfflineTimeoutMs() const
+{
+    int configTimeoutSec = 0;
+    AppConfig::get("Device/485offlineTimeout", configTimeoutSec);
+    if (configTimeoutSec > 0) {
+        return static_cast<qint64>(configTimeoutSec) * 1000LL;
+    }
+
+    int periodSec = 0;
+    ZIGBEEParam *zgbParam = getSharedData();
+    if (zgbParam != nullptr && zgbParam->syspara.VibIndexPeriod > 0) {
+        periodSec = static_cast<int>(zgbParam->syspara.VibIndexPeriod);
+    } else if (m_param != nullptr && m_param->index > 0) {
+        periodSec = m_param->index;
+    } else {
+        periodSec = RS485_OFFLINE_DEFAULT_PERIOD_S;
+    }
+
+    qint64 timeoutSec = static_cast<qint64>(periodSec) * RS485_OFFLINE_PERIOD_MULTIPLIER;
+    if (timeoutSec < RS485_OFFLINE_MIN_TIMEOUT_S) {
+        timeoutSec = RS485_OFFLINE_MIN_TIMEOUT_S;
+    }
+    return timeoutSec * 1000LL;
+}
+
 int Uart458Client::sendAddrData(int addr,int size)
 {
     int flag=0;
@@ -354,12 +387,18 @@ int Uart458Client::sendAddrData(int addr,int size)
     count = size/2;
     start = addr%100/2;
     flag = (addr/100)%10;
+    if (m_param == nullptr || m_vector == nullptr || flag < 0 || flag >= m_param->name.size())
+    {
+        qWarning("485 sendAddrData invalid state: flag=%d", flag);
+        return -1;
+    }
     name = m_param->name.at(flag);
+    const qint64 offlineTimeoutMs = getOfflineTimeoutMs();
     qDebug("addr:%d,size:%d,count:%d,start:%d,name:%s",addr,size,count,start,qPrintable(name));
     for(int i=0;i<count;i++)
     {
         float mid;
-        mid = m_vector->readElement(name,start+i);
+        mid = m_vector->readElementIfFresh(name, start + i, offlineTimeoutMs, RS485_OFFLINE_VALUE);
         memcpy(&index[3+4*i],&mid,4);
         qDebug("value:%f",mid);
     }
