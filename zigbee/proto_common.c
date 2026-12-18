@@ -645,6 +645,11 @@ int read_wsl_syspara()
     int file_size = 0;
 //    wless_common_param_t syspara;
     refresh_sensor_info();
+    {
+        int saved_collect_type = get("Device/collectType");
+        collect_type_set(saved_collect_type);
+        DT_LOG("load collectType:%d.\r\n", saved_collect_type);
+    }
     snprintf(param_path, sizeof(param_path), "%s%s", WLESS_PARAM_PATH, WLESS_PARAM_FILE);
 
     if (access(param_path, F_OK) != 0) {
@@ -1170,4 +1175,24 @@ void param_time_on_thresholds(int seq_at_start)
     pthread_mutex_unlock(&g_param_time_mutex);
     if (wrote)
         param_time_write_file(&stamp);
+}
+
+static pthread_mutex_t g_collect_type_mutex = PTHREAD_MUTEX_INITIALIZER;
+static int g_collect_type = 0;
+
+void collect_type_set(int collect_type)
+{
+    pthread_mutex_lock(&g_collect_type_mutex);
+    g_collect_type = collect_type;
+    pthread_mutex_unlock(&g_collect_type_mutex);
+}
+
+int collect_type_get(void)
+{
+    int val;
+
+    pthread_mutex_lock(&g_collect_type_mutex);
+    val = g_collect_type;
+    pthread_mutex_unlock(&g_collect_type_mutex);
+    return val;
 }

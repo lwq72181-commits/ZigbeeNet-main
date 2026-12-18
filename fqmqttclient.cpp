@@ -1008,7 +1008,33 @@ void QmqttClient::on_messageReceived(const QByteArray &message, const QMqttTopic
                     emit setmqttUpdateTimeSignal(m_sysparam.IndexPeriod,m_sysparam.WavePeriod,m_sysparam.LongWavePeriod);
                     qDebug()<<"start setmqttUpdateTimeSignal";
                 }
-                m_sysparam.CollectType = json["CollectType"].toInt();
+                int prevCollectType = collect_type_get();
+                bool collectTypeValid = false;
+                int parsedCollectType = 0;
+                if (json.contains("CollectType") && !json["CollectType"].isNull()) {
+                    const QJsonValue ctVal = json["CollectType"];
+                    if (ctVal.isDouble()) {
+                        parsedCollectType = ctVal.toInt();
+                        collectTypeValid = true;
+                    } else if (ctVal.isString()) {
+                        bool ok = false;
+                        int v = ctVal.toString().toInt(&ok);
+                        if (ok) {
+                            parsedCollectType = v;
+                            collectTypeValid = true;
+                        }
+                    }
+                }
+                if (collectTypeValid) {
+                    m_sysparam.CollectType = parsedCollectType;
+                    collect_type_set(parsedCollectType);
+                    int savedCollectType = 0;
+                    bool hasSaved = AppConfig::get("Device/collectType", savedCollectType);
+                    if (!hasSaved || savedCollectType != parsedCollectType) {
+                        AppConfig::set("Device/collectType", parsedCollectType);
+                    }
+                    qDebug("SysPara CollectType:%d (prev:%d)", parsedCollectType, prevCollectType);
+                }
                 m_sysparam.OutType485 = json["OutType485"].toInt();
                 m_sysparam.TechPeriod = json["TechPeriod"].toInt();
                 m_sysparam.RpmPeriod = json["RpmPeriod"].toInt();
@@ -1018,7 +1044,8 @@ void QmqttClient::on_messageReceived(const QByteArray &message, const QMqttTopic
                 QStringList parts = m_System.split("+", Qt::SkipEmptyParts);
                 //QDateTime currentTime = QDateTime::fromString(parts[0], "yyyy-MM-dd'T'hh:mm:ss");
                 SetSysTimeLocal(parts[0]);
-                if(m_ParaTime!=json["ParaTime"].toString())
+                bool switchedToTrigger = (collectTypeValid && prevCollectType != COLLECT_TYPE_TRIGGER && parsedCollectType == COLLECT_TYPE_TRIGGER);
+                if(m_ParaTime!=json["ParaTime"].toString() || switchedToTrigger)
                 {
                     QString topic;
                     QJsonObject obj;
@@ -1049,8 +1076,12 @@ void QmqttClient::on_messageReceived(const QByteArray &message, const QMqttTopic
             {
                 m_pos = 4;
                 QJsonObject json = doc.object();
-                int param_seq = param_time_syspara_seq();
-                store_collect_para_thresholds(json);
+                bool triggerMode = (collect_type_get() == COLLECT_TYPE_TRIGGER);
+                int param_seq = 0;
+                if (triggerMode) {
+                    param_seq = param_time_syspara_seq();
+                    store_collect_para_thresholds(json);
+                }
                 QJsonArray Vibarr = json["VibChannelList"].toArray();//VibChannelList
                 QJsonArray Techarr = json["TechChannelPara"].toArray();
                 QJsonArray Speedarr = json["SpeedChannelPara"].toArray();
@@ -1240,7 +1271,9 @@ void QmqttClient::on_messageReceived(const QByteArray &message, const QMqttTopic
                     //reconnect(m_sysparam.UploadPeriod);
                 }
 
-                param_time_on_thresholds(param_seq);
+                if (triggerMode) {
+                    param_time_on_thresholds(param_seq);
+                }
                 stopTimeOutTimer();
                 //close();
                 //reconnect();

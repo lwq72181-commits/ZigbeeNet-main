@@ -100,6 +100,8 @@ typedef struct {
 }__attribute__((packed)) uart_cmd_0x01_ret_t;
 
 /* cmd: 0x20 */
+#define COLLECT_TYPE_TIMED          1
+#define COLLECT_TYPE_TRIGGER        3
 #define TRIGGER_THRESHOLD_SLOTS     30
 #define TRIGGER_THRESHOLD_DEFAULT_G 0.0152f
 #define TASK_GET_SYSTEM_TIME        0x01
@@ -108,6 +110,14 @@ typedef struct {
 #define TASK_GET_560_PARAMETER      0x04
 #define TASK_READY_SHUTDOWN         0x05
 #define TASK_SAVE_SENSOR_CONFIG     0x06
+
+typedef struct {
+    uart_proto_head_t       header;
+    unsigned char           TaskType;
+    unsigned char           RunState;
+    unsigned char           SystemTime[7];
+    uart_proto_tail_t       tailer;
+}__attribute__((packed)) uart_cmd_0x20_get_system_time_legacy_ret_t;
 
 typedef struct {
     uart_proto_head_t       header;

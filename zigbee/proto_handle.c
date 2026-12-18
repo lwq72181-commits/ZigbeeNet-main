@@ -148,37 +148,50 @@ FREQ_PUBLIC int do_regular_commun_handle(unsigned char *pdata, unsigned int data
 static int get_system_time_task(uint8_t *pdata, uint32_t len)
 {
     int ret = 0;
-    uart_cmd_0x20_get_system_time_ret_t reply;
-    const size_t param_at = offsetof(uart_cmd_0x20_get_system_time_ret_t, ParamTime);
-    ZIGBEEParam *lparm;
-
-    /* ParamTime[4..6] stay unassigned. Do not write 0 there. */
-    memset(&reply, 0, param_at);
-    memset((unsigned char *)&reply + param_at + 7, 0, sizeof(reply) - (param_at + 7));
-
-    reply.header.head = CMD_SOURCE_MPU;
-    reply.header.cmd = UART_CMD_INTERNAL_TASK;
-    reply.header.len = sizeof(reply);
-    reply.TaskType = pdata[0];
-    reply.RunState = TASK_CAN_RUN;
-//    dt_current_time_get((char *)reply.SystemTime);
+    int collect_type = collect_type_get();
     time_t seconds = time(NULL);
     int now = seconds;
-    memcpy(reply.SystemTime,&now,4);
-    lparm = getSharedData();
-    if (lparm != NULL)
-        memcpy(reply.ParamTime, lparm->syspara.UpTimeBuf, 4);
-    {
-        float trigger_g[TRIGGER_THRESHOLD_SLOTS];
-        trigger_threshold_fill(trigger_g);
-        memcpy(reply.TriggerThreshold, trigger_g, sizeof(reply.TriggerThreshold));
+
+    if (collect_type == COLLECT_TYPE_TRIGGER) {
+        uart_cmd_0x20_get_system_time_ret_t reply;
+        const size_t param_at = offsetof(uart_cmd_0x20_get_system_time_ret_t, ParamTime);
+        ZIGBEEParam *lparm;
+
+        /* ParamTime[4..6] stay unassigned. Do not write 0 there. */
+        memset(&reply, 0, param_at);
+        memset((unsigned char *)&reply + param_at + 7, 0, sizeof(reply) - (param_at + 7));
+
+        reply.header.head = CMD_SOURCE_MPU;
+        reply.header.cmd = UART_CMD_INTERNAL_TASK;
+        reply.header.len = sizeof(reply);
+        reply.TaskType = pdata[0];
+        reply.RunState = TASK_CAN_RUN;
+        memcpy(reply.SystemTime,&now,4);
+        lparm = getSharedData();
+        if (lparm != NULL)
+            memcpy(reply.ParamTime, lparm->syspara.UpTimeBuf, 4);
+        {
+            float trigger_g[TRIGGER_THRESHOLD_SLOTS];
+            trigger_threshold_fill(trigger_g);
+            memcpy(reply.TriggerThreshold, trigger_g, sizeof(reply.TriggerThreshold));
+        }
+        DT_WLS_LOG("systime :%ld,%d collectType:%d len:%u\n",seconds,now,collect_type,(unsigned int)sizeof(reply));
+        reply.tailer.cs = dt_compute_cs((unsigned char *)&reply, sizeof(reply)-1);
+        ret = uart_reply_mcu((uint8_t *)&reply, sizeof(reply));
+    } else {
+        uart_cmd_0x20_get_system_time_legacy_ret_t reply;
+        memset(&reply, 0, sizeof(reply));
+
+        reply.header.head = CMD_SOURCE_MPU;
+        reply.header.cmd = UART_CMD_INTERNAL_TASK;
+        reply.header.len = sizeof(reply);
+        reply.TaskType = pdata[0];
+        reply.RunState = TASK_CAN_RUN;
+        memcpy(reply.SystemTime,&now,4);
+        DT_WLS_LOG("systime :%ld,%d collectType:%d len:%u\n",seconds,now,collect_type,(unsigned int)sizeof(reply));
+        reply.tailer.cs = dt_compute_cs((unsigned char *)&reply, sizeof(reply)-1);
+        ret = uart_reply_mcu((uint8_t *)&reply, sizeof(reply));
     }
-//    DT_WLS_LOG("systime: %hhd%hhd_%hhd_%hhd: %hhd:%hhd:%hhd\r\n",
-//    reply.SystemTime[0],reply.SystemTime[1], reply.SystemTime[2],
-//    reply.SystemTime[3],reply.SystemTime[4], reply.SystemTime[5],reply.SystemTime[6]);
-    DT_WLS_LOG("systime :%ld,%d\n",seconds,now);
-    reply.tailer.cs = dt_compute_cs((unsigned char *)&reply, sizeof(reply)-1);
-    ret = uart_reply_mcu((uint8_t *)&reply, sizeof(reply));
     int status = 0;
     status = get("Device/zgbUpdate");
     DT_PRINTF("==============status:%d\n",status);
