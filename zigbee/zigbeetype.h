@@ -163,7 +163,7 @@ typedef enum _file_system_state_def {
 }file_system_state_t;
 
 #define DISK_SPACE_PATH "/userdata"                       /* 数据文件存放地址 */
-#define MAX_WLS_VIB_CH_NUM			45      /* 最大支持检通道 */
+#define MAX_WLS_VIB_CH_NUM			30      /* 最大支持检通道 */
 
 #define MAC2STR(a) (uint8_t)((a)[0]), (uint8_t)((a)[1]), (uint8_t)((a)[2]), (uint8_t)((a)[3]), (uint8_t)((a)[4]), (uint8_t)((a)[5])
 #define MACSTR "%02X:%02X:%02X:%02X:%02X:%02X"
@@ -673,7 +673,7 @@ struct CollectPara {
 };
 
 #ifdef USE_WIRELESS_ENABLE
-#define MAX_WLS_VIB_CH_NUM			45      /* 最大支持检通道 */
+#define MAX_WLS_VIB_CH_NUM			30      /* 最大支持检通道 */
 /* 这个相当于是无线的参数集合*/
 struct Wireless_CollectPara {
     int VibChannelCnt;	// 自定义字段
@@ -995,7 +995,7 @@ enum {
     DT_MQTT_CMD_ID_STARTWAVE,
     DT_MQTT_CMD_ID_MAX
 };
-#define MAX_SENSOR_CNT  45
+#define MAX_SENSOR_CNT  30
 #define DT_MQTT_CMD_REGISTER			"Register"
 #define DT_MQTT_CMD_SYSPARA				"SysPara"
 #define DT_MQTT_CMD_COLLECTPARA			"CollectPara"

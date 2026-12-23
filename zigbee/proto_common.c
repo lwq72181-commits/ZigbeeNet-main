@@ -471,6 +471,7 @@ int refresh_sensor_info()
     int ret = 0;
     int file_fd       = -1;
     int file_size     = 0;
+    int max_file_size = (int)(MAX_SENSOR_CNT * sizeof(uart_cmd_ret_sensor_info_t));
     char filename[FILE_NAME_LEN] = {0};
         /* 寻找文件，并判断是否有文件 */
     snprintf(filename, sizeof(filename), "%s/%s", FW_SENSOR_CFG_DIR, WLESS_SENSOR_CONFIG);
@@ -479,6 +480,13 @@ int refresh_sensor_info()
         return DT_ERROR;
     }
     file_size = dt_get_file_size(filename);
+    if (file_size < 0) {
+        return DT_ERROR;
+    }
+    if (file_size > max_file_size) {
+        DT_WLS_LOG("sensor config file size %d exceeds max %d, clamping.\r\n", file_size, max_file_size);
+        file_size = max_file_size;
+    }
     /* 将文件读取到内存 */
     file_fd = open(filename, O_RDONLY);
     if (file_fd < 0) {
@@ -493,9 +501,12 @@ int refresh_sensor_info()
     memset(lparm->sensor_info, 0, MAX_SENSOR_CNT*sizeof(uart_cmd_ret_sensor_info_t));
     if (file_size != dt_read(file_fd, lparm->sensor_info, file_size)) {
         DT_WLS_ERR("file_fd read fail.\r\n");
+        close(file_fd);
         return DT_ERROR;
     }
+    close(file_fd);
     DT_PRINTF("memset sensor_info over\r\n");
+    lparm->count = MAX_SENSOR_CNT;
     for(int i=0;i<MAX_SENSOR_CNT;i++)
     {
         DT_PRINTF("memset sensor_info over1\r\n");
@@ -729,7 +740,11 @@ int mpu_set_sensor_info()
     refresh_sensor_info();
     req.TaskType = TASK_TYPE_SET_SENSOR_INFO; /**< 设置任务类型为设置传感器信息 */
     ZIGBEEParam * lparm = getSharedData();
-    memcpy(req.Info, lparm->sensor_info, lparm->count*sizeof(uart_cmd_ret_sensor_info_t));
+    int copy_cnt = lparm->count;
+    if (copy_cnt > MAX_SENSOR_CNT) {
+        copy_cnt = MAX_SENSOR_CNT;
+    }
+    memcpy(req.Info, lparm->sensor_info, copy_cnt * sizeof(uart_cmd_ret_sensor_info_t));
     //refresh_sensor_file_info();
     if (DT_EOK != uart_mcu_board_data_trx(UART_CMD_DEBUG_TASK, &req, sizeof(req), &rsp, sizeof(rsp), 2000)) {
         DT_WLS_ERR("mcu cmd 0x%0x failed\r\n", UART_CMD_DEBUG_TASK);

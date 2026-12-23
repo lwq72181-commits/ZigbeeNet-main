@@ -497,6 +497,10 @@ int spi_read_wave_data(int sector_start, int sector_end, int sector_size,uart_cm
                 }
                 printf("\n");
                 ZIGBEEParam * lparm = getSharedData();
+                if (ch_num < 1 || ch_num > MAX_SENSOR_CNT) {
+                    DT_WLS_ERR("0x36 wave invalid channel:%d (max:%d)\r\n", ch_num, MAX_SENSOR_CNT);
+                    return 0;
+                }
                 printf("type:%d,sn:%s,size:%d\n",DataType,lparm->sensor_info[ch_num-1].Sn,wavfilesize);
                 if(pwave_buf[0]==0x68&&pwave_buf[1]==0x01&&pwave_buf[3]==0x68)
                 {
@@ -1780,7 +1784,7 @@ int spi_read_flash_data(unsigned char type, uart_cmd_0x36_t info, uart_cmd_new_0
     int ret = 0;
     unsigned short sector_size = 4096;
     unsigned short max_sector_num = 0;
-    unsigned char max_sensor_num = 45;
+    unsigned char max_sensor_num = MAX_SENSOR_CNT;
     char TempStationCode[128];
 
     if(type == 0)

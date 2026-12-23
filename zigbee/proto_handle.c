@@ -1136,17 +1136,22 @@ int upload_real_eigen_handle(uint8_t *pdata, uint32_t data_len)
 
     if(ret == 0)
     {
-        reply.RecvState = 1;
-        memcpy(&pwless_data->real_eigen[ch_num-1], pind_data, sizeof(uart_0x34_indicator_data_t));
-        //TODO save UPLOAD_DATA_TYPE_WLESS_REAL_EIGEN
+        if (ch_num < 1 || ch_num > MAX_SENSOR_CNT || ch_num > MAX_WLS_VIB_CH_NUM) {
+            DT_WLS_ERR("0x34 invalid channel:%u (max:%d)\r\n", ch_num, MAX_SENSOR_CNT);
+            reply.RecvState = 0;
+        } else {
+            reply.RecvState = 1;
+            memcpy(&pwless_data->real_eigen[ch_num-1], pind_data, sizeof(uart_0x34_indicator_data_t));
+            //TODO save UPLOAD_DATA_TYPE_WLESS_REAL_EIGEN
 //        dt_upload_data_save(UPLOAD_DATA_TYPE_WLESS_REAL_EIGEN, &pwless_data->real_eigen[ch_num], \
 //                            sizeof(uart_0x34_indicator_data_t), (char *)pwless_data->real_eigen[ch_num].SampleTime);
-        ZIGBEEParam * lparm = getSharedData();
+            ZIGBEEParam * lparm = getSharedData();
 #ifndef ZIGBEE_TEST_SWITCH
-        storeIndexData(&pwless_data->real_eigen[ch_num-1],lparm->sensor_info[ch_num-1].Sn,lparm->count,ch_num-1);
+            storeIndexData(&pwless_data->real_eigen[ch_num-1],lparm->sensor_info[ch_num-1].Sn,lparm->count,ch_num-1);
 #else
-        storeIndexData(&pwless_data->real_eigen[ch_num-1],lparm->sensor_info[g_switch_flag].Sn,lparm->count,ch_num-1);
+            storeIndexData(&pwless_data->real_eigen[ch_num-1],lparm->sensor_info[g_switch_flag].Sn,lparm->count,ch_num-1);
 #endif
+        }
     } else {
         reply.RecvState = 0;
     }
@@ -1299,7 +1304,7 @@ int debug_task_handle(uint8_t *pdata, uint32_t data_len)
         {
             if (gtcm)
             {
-                cnt = 45;
+                cnt = MAX_SENSOR_CNT;
                 pSensorParam = (uart_cmd_ret_sensor_info_t *)&left[1];
                 gtcm->GetSensorConfig(pSensorParam, &cnt);
             }

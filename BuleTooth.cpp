@@ -1049,21 +1049,33 @@ int Buletooth::setSNList(char *date, int len, char flag)
     if(snflag == 0)
     {
         memset(m_ZIGBEEParam->sensor_info,0,MAX_SENSOR_CNT*sizeof(uart_cmd_ret_sensor_info_t));
+        m_ZIGBEEParam->count = 0;
         snflag = 1;
     }
     if(flag == 1)
         snflag = 0;
     qDebug("len:%d",len);
-    while(len>0)
+    while(len>=5)
     {
-        m_ZIGBEEParam->sensor_info[date[pos]-1].Bind = 2;
-        m_ZIGBEEParam->sensor_info[date[pos]-1].Channel = date[pos];
+        int ch = (unsigned char)date[pos];
+        if(ch < 1 || ch > MAX_SENSOR_CNT)
+        {
+            qDebug("=====sn list invalid channel:%d (max:%d)=====", ch, MAX_SENSOR_CNT);
+            check = false;
+            pos+=5;
+            len-=5;
+            continue;
+        }
+        m_ZIGBEEParam->sensor_info[ch-1].Bind = 2;
+        m_ZIGBEEParam->sensor_info[ch-1].Channel = (unsigned char)ch;
         int num = 0;
         memcpy(&num,&date[pos+1],4);
-        sprintf(m_ZIGBEEParam->sensor_info[date[pos]-1].Sn, "%d", num);
-        strcpy(m_ZIGBEEParam->sensor_info[date[pos]-1].DevNumber,"new");
-        qDebug("pos:%d,sn:%s",date[pos],m_ZIGBEEParam->sensor_info[date[pos]-1].Sn);
-        m_ZIGBEEParam->count = date[pos];
+        snprintf(m_ZIGBEEParam->sensor_info[ch-1].Sn, sizeof(m_ZIGBEEParam->sensor_info[ch-1].Sn), "%d", num);
+        strncpy(m_ZIGBEEParam->sensor_info[ch-1].DevNumber, "new", sizeof(m_ZIGBEEParam->sensor_info[ch-1].DevNumber) - 1);
+        m_ZIGBEEParam->sensor_info[ch-1].DevNumber[sizeof(m_ZIGBEEParam->sensor_info[ch-1].DevNumber) - 1] = '\0';
+        qDebug("pos:%d,sn:%s",ch,m_ZIGBEEParam->sensor_info[ch-1].Sn);
+        if(ch > m_ZIGBEEParam->count)
+            m_ZIGBEEParam->count = (uint8_t)ch;
         pos+=5;
         len-=5;
     }
